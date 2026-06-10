@@ -1,0 +1,61 @@
+# ---------------------------------------------------------------------------
+# compose.prod.yaml — PROD overlay (Tip #19, #38).
+#
+# NOT auto-merged. Apply explicitly so the dev override is never in play:
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --wait
+#
+# What prod changes vs the base:
+#   - pin images by digest (Tip #67/#55): set *_DIGEST in the prod .env and
+#     reference image@${..._DIGEST}; here we just force pull_policy.
+#   - never auto-pull a moving tag; fail if the pinned image is absent.
+#   - drop the insecure Traefik API/dashboard that the base file enables for dev.
+#
+# Note: memory caps live in compose.yaml as mem_limit (Tip #16), enforced by
+# `docker compose up` on a single host. We don't set deploy.resources here —
+# reservations are only honored by an orchestrator (Swarm/K8s), which this
+# stack never targets.
+# ---------------------------------------------------------------------------
+services:
+  alfresco:
+    pull_policy: missing          # Tip #67: with a digest tag, never re-pull.
+
+  postgres:
+    pull_policy: missing
+
+  solr6:
+    pull_policy: missing
+
+  activemq:
+    pull_policy: missing
+
+  transform-core-aio:
+    pull_policy: missing
+
+  share:
+    pull_policy: missing
+
+  content-app:
+    pull_policy: missing
+
+  control-center:
+    pull_policy: missing
+
+  proxy:
+    pull_policy: missing
+    # Harden Traefik for prod: drop --api.insecure=true and stop publishing the
+    # dashboard port (:8888) that the base file enables for dev convenience.
+    # The :8888 entrypoint is KEPT (the in-container healthcheck still hits
+    # /ping there), it's just no longer published to the host.
+    # `command` lists replace wholesale; `ports` lists normally CONCATENATE
+    # across -f files, so we use the `!override` tag to replace, not append —
+    # otherwise the base file's "8888:8888" would still be published.
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:8080"
+      - "--entrypoints.web.transport.respondingTimeouts.readTimeout=20m"
+      - "--entrypoints.traefik.address=:8888"
+      - "--ping=true"
+      - "--accesslog=true"
+    ports: !override
+      - "8080:8080"

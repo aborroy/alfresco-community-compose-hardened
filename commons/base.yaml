@@ -1,0 +1,75 @@
+# ---------------------------------------------------------------------------
+# commons/base.yaml — reusable Traefik proxy + routing labels (Tip #37, #40)
+#
+# The main compose.yaml pulls each block in with `extends:` (single-service
+# inheritance, Tip #37/#38). Keeping the proxy concern here mirrors the upstream
+# acs-deployment layout and lets a different deployment reuse the same routing.
+#
+# NOTE: `extends` does NOT inherit depends_on / networks / volumes (Tip #37),
+# so the main file still declares those explicitly per service.
+# ---------------------------------------------------------------------------
+services:
+  # The Traefik reverse proxy — the ONLY service that publishes ports to the
+  # host (Tip #73). Everything else is reached through it or by service name.
+  proxy:
+    image: traefik:${TRAEFIK_TAG:-3.6}
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:8080"
+      - "--entrypoints.web.transport.respondingTimeouts.readTimeout=20m"
+      - "--entrypoints.traefik.address=:8888"
+      - "--api.insecure=true"
+      - "--ping=true"
+      - "--accesslog=true"
+    ports:
+      - "8080:8080"
+      - "8888:8888"
+    # Required for reading the Docker socket on SELinux-enabled hosts.
+    security_opt:
+      - label=disable
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      # --ping probes the default web entrypoint (:8080), which returns 400 here;
+      # ping is served on the dedicated `traefik` entrypoint (:8888). Hit it directly.
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8888/ping || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+  # Routing-only fragments. Each one carries the Traefik labels for a UI/API
+  # service; the main file extends it and adds image/env/health/networks.
+  alfresco:
+    labels:
+      - "traefik.enable=true"
+      # alfresco is on two networks (frontend + backend); tell Traefik which
+      # one to dial, or it may pick the unreachable internal backend IP → 504.
+      - "traefik.docker.network=alfresco_frontend"
+      - "traefik.http.routers.alfresco.rule=PathPrefix(`/`)"
+      - "traefik.http.services.alfresco.loadbalancer.server.port=8080"
+
+  share:
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=alfresco_frontend"
+      - "traefik.http.routers.share.rule=PathPrefix(`/share`)"
+      - "traefik.http.services.share.loadbalancer.server.port=8080"
+
+  content-app:
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=alfresco_frontend"
+      - "traefik.http.routers.content-app.rule=PathPrefix(`/content-app`)"
+      - "traefik.http.middlewares.content-app-strip.stripprefix.prefixes=/content-app"
+      - "traefik.http.routers.content-app.middlewares=content-app-strip"
+      - "traefik.http.services.content-app.loadbalancer.server.port=8080"
+
+  control-center:
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=alfresco_frontend"
+      - "traefik.http.routers.control-center.rule=PathPrefix(`/control-center`) || PathPrefix(`/admin`)"
+      - "traefik.http.middlewares.control-center-strip.stripprefix.prefixes=/control-center,/admin"
+      - "traefik.http.routers.control-center.middlewares=control-center-strip"
+      - "traefik.http.services.control-center.loadbalancer.server.port=8080"

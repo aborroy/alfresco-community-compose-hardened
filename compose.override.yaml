@@ -1,0 +1,27 @@
+# ---------------------------------------------------------------------------
+# compose.override.yaml — DEV conveniences (Tip #19).
+#
+# Auto-merged by `docker compose up` on top of compose.yaml. This is the file
+# that re-publishes the internal admin ports the base file deliberately hid
+# (Tip #73) — handy on a laptop, never in prod.
+#
+# Maps merge, lists concatenate (Tip #37). For prod, bypass this file with an
+# explicit -f chain (see compose.prod.yaml).
+# ---------------------------------------------------------------------------
+services:
+  postgres:
+    # Bind to localhost only, not 0.0.0.0 (Tip #73 footgun).
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  solr6:
+    ports:
+      - "127.0.0.1:8083:8983"   # Solr admin UI
+
+  activemq:
+    ports:
+      - "127.0.0.1:8161:8161"   # ActiveMQ web console
+
+  transform-core-aio:
+    ports:
+      - "127.0.0.1:8090:8090"

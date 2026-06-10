@@ -1,0 +1,7 @@
+# Tip #2: keep real env + secrets out of git
+.env
+.env.*
+!.env.example
+secrets/*.txt
+.DS_Store
+*.log
